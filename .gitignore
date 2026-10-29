@@ -48,3 +48,6 @@ media/
 
 # Static files
 staticfiles/
+
+# Vercel
+.vercel

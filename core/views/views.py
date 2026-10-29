@@ -1,3 +1,4 @@
+import mimetypes
 import os
 
 from rest_framework import viewsets, permissions, status
@@ -41,10 +42,28 @@ class MatriculaViewSet(viewsets.ModelViewSet):
     serializer_class = MatriculaSerializer
     permission_classes = [IsAuthenticated]
     
+MENSAGEM_UPLOAD_DEMO = 'Upload de arquivos desativado na demonstração'
+
+def upload_bloqueado_na_demo():
+    return Response(
+        {'erro': MENSAGEM_UPLOAD_DEMO},
+        status=status.HTTP_403_FORBIDDEN
+    )
+
 class RecursoViewSet(viewsets.ModelViewSet):
     queryset = Recurso.objects.all()
     serializer_class = RecursoSerializer
     permission_classes = [IsAuthenticated]
+
+    def create(self, request, *args, **kwargs):
+        if settings.DEMO_MODE:
+            return upload_bloqueado_na_demo()
+        return super().create(request, *args, **kwargs)
+
+    def update(self, request, *args, **kwargs):
+        if settings.DEMO_MODE and 'arquivo' in request.FILES:
+            return upload_bloqueado_na_demo()
+        return super().update(request, *args, **kwargs)
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -132,6 +151,9 @@ def treinamentos_aluno(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def upload_arquivo(request):
+    if settings.DEMO_MODE:
+        return upload_bloqueado_na_demo()
+
     try:
         if 'arquivo' not in request.FILES:
             return Response(
@@ -203,34 +225,35 @@ def upload_arquivo(request):
 def download_recurso(request, recurso_id):
     try: 
         recurso = Recurso.objects.get(id=recurso_id)
-        aluno = Aluno.objects.get(usuario=request.user)
-        matricula = Matricula.objects.filter(
-            aluno = aluno,
-            turma = recurso.turma,
-            status = 'ativa'
-        ).exists()
+        if not request.user.is_superuser:
+            aluno = Aluno.objects.get(usuario=request.user)
+            matricula = Matricula.objects.filter(
+                aluno = aluno,
+                turma = recurso.turma,
+                status = 'ativa'
+            ).exists()
         
-        if not matricula:
-            return Response(
-                {'erro': 'Você não tem permissão para acessar este recurso'},
-                status = status.HTTP_403_FORBIDDEN
-            )
+            if not matricula:
+                return Response(
+                    {'erro': 'Você não tem permissão para acessar este recurso'},
+                    status = status.HTTP_403_FORBIDDEN
+                )
             
-        agora = timezone.now()
-        data_inicio = recurso.turma.data_inicio
+            agora = timezone.now()
+            data_inicio = recurso.turma.data_inicio
         
-        if agora < data_inicio:
-            if not recurso.acesso_previo:
-                return Response(
-                    {'erro': 'Recurso não disponível antes da data de início'},
-                    status = status.HTTP_403_FORBIDDEN
-                )
-        else:
-            if recurso.rascunho:
-                return Response(
-                    {'erro': 'Recurso em rascunho não disponível'},
-                    status = status.HTTP_403_FORBIDDEN
-                )
+            if agora < data_inicio:
+                if not recurso.acesso_previo:
+                    return Response(
+                        {'erro': 'Recurso não disponível antes da data de início'},
+                        status = status.HTTP_403_FORBIDDEN
+                    )
+            else:
+                if recurso.rascunho:
+                    return Response(
+                        {'erro': 'Recurso em rascunho não disponível'},
+                        status = status.HTTP_403_FORBIDDEN
+                    )
                 
         if not recurso.arquivo:
             return Response(
@@ -249,6 +272,7 @@ def download_recurso(request, recurso_id):
         return FileResponse(
             open(caminho_arquivo, 'rb'),
             as_attachment=True,
+            content_type=mimetypes.guess_type(caminho_arquivo)[0] or 'application/octet-stream',
             filename=recurso.nome
         )
         

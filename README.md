@@ -370,6 +370,40 @@ curl -X GET http://localhost:8000/api/recursos/1/download/ \
 
 ## 🚀 Deploy
 
+### Demo na Vercel
+
+O backend roda na Vercel como função Python (Django/WSGI) com banco Postgres (Neon, plano gratuito). O front fica em outro projeto e acessa a API pelo mesmo domínio (rewrite de `/api`).
+
+- API: https://portal-cursos-api.vercel.app/api/
+- Front: https://portal-cursos-ashen.vercel.app
+
+Variáveis de ambiente do projeto Vercel:
+
+| Variável | Uso |
+|----------|-----|
+| `SECRET_KEY` | Chave do Django e dos JWT |
+| `DEBUG` | `0` em produção (padrão local: `1`) |
+| `DATABASE_URL` | Postgres (injetada pela integração Neon); sem ela usa SQLite |
+| `ALLOWED_HOSTS` | Hosts permitidos, separados por vírgula |
+| `CSRF_TRUSTED_ORIGINS` / `CORS_ALLOWED_ORIGINS` | Origens do front, separadas por vírgula |
+| `DEMO_MODE` | `1` ativa o modo demonstração (padrão desligado) |
+| `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | SMTP real; se definidos, o código 2FA é enviado por e-mail mesmo em modo demo |
+
+Modo demonstração (`DEMO_MODE=1`):
+
+- Sem SMTP configurado, `enviar-codigo` e `reenviar-codigo` não enviam e-mail e devolvem o código no campo `codigo_demo`, para o front exibi-lo.
+- Uploads (`/api/upload/` e criação/troca de arquivo em `/api/recursos/`) respondem 403 com "Upload de arquivos desativado na demonstração", pois o disco da Vercel é efêmero e o corpo da requisição é limitado a cerca de 4,5 MB.
+- Os arquivos dos recursos de exemplo ficam em `demo_media/demo/` e são servidos por `/api/recursos/<id>/download/`.
+
+Dados fictícios (migrations e seed, rodados com a `DATABASE_URL` do projeto, por exemplo após `vercel env pull .env.local`):
+
+```bash
+python manage.py migrate
+python manage.py seed_demo   # pode ser repetido; atualiza as datas das turmas
+```
+
+Logins de demonstração (código exibido na própria tela): `admin@demo.stratasec.example` (administrador) e os alunos `ana.souza@`, `bruno.lima@` e `carla.menezes@demo.stratasec.example`.
+
 ### Deploy Local (Produção)
 
 #### 1. Configurações de Produção

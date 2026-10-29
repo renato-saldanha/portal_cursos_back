@@ -8,11 +8,27 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from rest_framework_simplejwt.tokens import RefreshToken
 import logging
+import secrets
 
 from ..models import CodigoVerificacao, Aluno
 from ..email_service import email_service
 
 logger = logging.getLogger(__name__)
+
+def obter_ip(request):
+    encaminhado = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    ip = encaminhado.split(',')[0].strip() or request.META.get('REMOTE_ADDR')
+    return ip or '0.0.0.0'
+
+def enviar_ou_exibir_codigo(email, codigo):
+    """
+    Envia o código por email. No modo demonstração, sem SMTP configurado,
+    não envia nada e devolve o código para ser exibido na tela.
+    Retorna (enviado, codigo_demo).
+    """
+    if settings.DEMO_MODE and not settings.EMAIL_HOST_USER:
+        return True, codigo
+    return email_service.send_verification_code(email, codigo), None
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
@@ -30,10 +46,10 @@ def enviar_codigo_verificacao(request):
             status=status.HTTP_400_BAD_REQUEST
         )
     
-    ip_address = request.META.get('REMOTE_ADDR')
+    ip_address = obter_ip(request)
     cache_key = f"email_rate_limit_{ip_address}"
     
-    if cache.get(cache_key):
+    if not settings.DEMO_MODE and cache.get(cache_key):
         return Response(
             {'erro': 'Muitas tentativas. Tente novamente em 30 segundos.'}, 
             status=status.HTTP_429_TOO_MANY_REQUESTS
@@ -42,15 +58,19 @@ def enviar_codigo_verificacao(request):
     try:
         codigo_obj = CodigoVerificacao.generate_code(email, ip_address)
         
-        if email_service.send_verification_code(email, codigo_obj.codigo):
+        enviado, codigo_demo = enviar_ou_exibir_codigo(email, codigo_obj.codigo)
+        if enviado:
             # Rate limiting: 30 segundos entre envios (desenvolvimento)
             cache.set(cache_key, True, 30)
             
-            return Response({
+            resposta = {
                 'sucesso': True,
                 'mensagem': f'Código enviado para {email}',
                 'expira_em': codigo_obj.expira_em.isoformat()
-            })
+            }
+            if codigo_demo:
+                resposta['codigo_demo'] = codigo_demo
+            return Response(resposta)
         else:
             return Response(
                 {'erro': 'Erro ao enviar email'}, 
@@ -71,6 +91,7 @@ def verificar_codigo(request):
     Etapa 2: Verificar código e fazer login
     """
     email = request.data.get('email', '').strip().lower()
+    codigo = str(request.data.get('codigo', '')).strip()
     
     if not email:
         return Response(
@@ -87,6 +108,14 @@ def verificar_codigo(request):
         if not codigo_obj or not codigo_obj.is_valido():
             if codigo_obj:
                 codigo_obj.incrementar_tentativas()
+            
+            return Response(
+                {'erro': 'Código inválido ou expirado'}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        if not secrets.compare_digest(codigo_obj.codigo.encode(), codigo.encode()):
+            codigo_obj.incrementar_tentativas()
             
             return Response(
                 {'erro': 'Código inválido ou expirado'}, 
@@ -171,10 +200,10 @@ def reenviar_codigo(request):
             status=status.HTTP_429_TOO_MANY_REQUESTS
         )
     
-    ip_address = request.META.get('REMOTE_ADDR')
+    ip_address = obter_ip(request)
     cache_key = f"email_rate_limit_{ip_address}"
     
-    if cache.get(cache_key):
+    if not settings.DEMO_MODE and cache.get(cache_key):
         return Response(
             {'erro': 'Muitas tentativas. Tente novamente em 30 segundos.'}, 
             status=status.HTTP_429_TOO_MANY_REQUESTS
@@ -183,15 +212,19 @@ def reenviar_codigo(request):
     try:
         codigo_obj = CodigoVerificacao.generate_code(email, ip_address)
         
-        if email_service.send_verification_code(email, codigo_obj.codigo):
+        enviado, codigo_demo = enviar_ou_exibir_codigo(email, codigo_obj.codigo)
+        if enviado:
             # Rate limiting: 30 segundos entre envios (desenvolvimento)
             cache.set(cache_key, True, 30)
             
-            return Response({
+            resposta = {
                 'sucesso': True,
                 'mensagem': f'Código reenviado para {email}',
                 'expira_em': codigo_obj.expira_em.isoformat()
-            })
+            }
+            if codigo_demo:
+                resposta['codigo_demo'] = codigo_demo
+            return Response(resposta)
         else:
             return Response(
                 {'erro': 'Erro ao reenviar email'}, 
