@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from core.models import Aluno, Matricula, Recurso, Treinamento, Turma
 
-DOMINIO = 'demo.stratasec.example'
+DOMINIO = 'demo.example'
 
 ADMIN = ('admin', 'Administrador Demo', '(11) 90000-0000')
 

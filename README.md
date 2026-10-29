@@ -1,4 +1,4 @@
-# 🚀 StrataSec Backend - API Django
+# 🚀 Portal de Cursos - Backend - API Django
 
 Sistema de gerenciamento de treinamentos com autenticação em duas etapas (2FA) via email e regras de negócio completas para gestão de sala de aula.
 
@@ -106,7 +106,7 @@ DEFAULT_FROM_EMAIL=seu-email@gmail.com
 # Configurações de Banco (opcional)
 # Para desenvolvimento, SQLite é usado por padrão
 # Para produção, configure PostgreSQL:
-# DATABASE_URL=postgresql://usuario:senha@localhost:5432/stratasec_db
+# DATABASE_URL=postgresql://usuario:senha@localhost:5432/portal_cursos_db
 
 # Configurações de Debug
 DEBUG=True
@@ -402,7 +402,7 @@ python manage.py migrate
 python manage.py seed_demo   # pode ser repetido; atualiza as datas das turmas
 ```
 
-Logins de demonstração (código exibido na própria tela): `admin@demo.stratasec.example` (administrador) e os alunos `ana.souza@`, `bruno.lima@` e `carla.menezes@demo.stratasec.example`.
+Logins de demonstração (código exibido na própria tela): `admin@demo.example` (administrador) e os alunos `ana.souza@`, `bruno.lima@` e `carla.menezes@demo.example`.
 
 ### Deploy Local (Produção)
 
@@ -416,7 +416,7 @@ ALLOWED_HOSTS = ['seu-dominio.com', 'localhost']
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'stratasec_db',
+        'NAME': 'portal_cursos_db',
         'USER': 'seu_usuario',
         'PASSWORD': 'sua_senha',
         'HOST': 'localhost',
@@ -447,9 +447,9 @@ sudo apt install python3-pip python3-venv nginx postgresql
 #### 2. Configurar PostgreSQL
 ```bash
 sudo -u postgres psql
-CREATE DATABASE stratasec_db;
-CREATE USER stratasec_user WITH PASSWORD 'sua_senha';
-GRANT ALL PRIVILEGES ON DATABASE stratasec_db TO stratasec_user;
+CREATE DATABASE portal_cursos_db;
+CREATE USER portal_cursos_user WITH PASSWORD 'sua_senha';
+GRANT ALL PRIVILEGES ON DATABASE portal_cursos_db TO portal_cursos_user;
 \q
 ```
 
@@ -479,9 +479,9 @@ server {
 
 #### 4. Configurar Systemd
 ```ini
-# /etc/systemd/system/stratasec.service
+# /etc/systemd/system/portal-cursos.service
 [Unit]
-Description=StrataSec Django App
+Description=Portal de Cursos Django App
 After=network.target
 
 [Service]
@@ -489,7 +489,7 @@ User=www-data
 Group=www-data
 WorkingDirectory=/caminho/para/sec_back
 Environment="PATH=/caminho/para/sec_back/venv/bin"
-ExecStart=/caminho/para/sec_back/venv/bin/gunicorn --workers 3 --bind unix:/caminho/para/sec_back/stratasec.sock wsgi:application
+ExecStart=/caminho/para/sec_back/venv/bin/gunicorn --workers 3 --bind unix:/caminho/para/sec_back/portal-cursos.sock wsgi:application
 
 [Install]
 WantedBy=multi-user.target
@@ -497,8 +497,8 @@ WantedBy=multi-user.target
 
 #### 5. Ativar serviços
 ```bash
-sudo systemctl start stratasec
-sudo systemctl enable stratasec
+sudo systemctl start portal-cursos
+sudo systemctl enable portal-cursos
 sudo systemctl restart nginx
 ```
 
@@ -532,7 +532,7 @@ services:
     environment:
       - DEBUG=False
       - SECRET_KEY=sua-chave-secreta
-      - DATABASE_URL=postgresql://stratasec_user:senha@db:5432/stratasec_db
+      - DATABASE_URL=postgresql://portal_cursos_user:senha@db:5432/portal_cursos_db
     volumes:
       - ./media:/app/media
     depends_on:
@@ -541,8 +541,8 @@ services:
   db:
     image: postgres:15
     environment:
-      - POSTGRES_DB=stratasec_db
-      - POSTGRES_USER=stratasec_user
+      - POSTGRES_DB=portal_cursos_db
+      - POSTGRES_USER=portal_cursos_user
       - POSTGRES_PASSWORD=sua_senha
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -593,10 +593,10 @@ python manage.py clearsessions
 tail -f logs/django.log
 
 # Logs do sistema (Ubuntu/Debian)
-sudo journalctl -u stratasec -f
+sudo journalctl -u portal-cursos -f
 
 # Verificar status do serviço
-sudo systemctl status stratasec
+sudo systemctl status portal-cursos
 ```
 
 ## 📞 Suporte
@@ -609,4 +609,3 @@ Para dúvidas ou problemas:
 
 ---
 
-**Desenvolvido com ❤️ para StrataSec**
